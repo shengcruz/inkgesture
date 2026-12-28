@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>划迹 · InkGesture</title>
+<style>
+*{box-sizing:border-box} :root{--ink:#142f32;--muted:#587171;--teal:#006b62;--bg:#f5f6f3;--line:#dae2dc;--lime:#cefa76}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif}
+button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}button{border:1px solid var(--line);border-radius:8px;background:white;padding:8px 14px;font-weight:550;transition:.16s}
+button:hover{border-color:#5d9893;background:#edf7f4}button.primary{background:var(--teal);border-color:var(--teal);color:white}
+button.primary:hover{background:#00584f}button:disabled{opacity:.45;cursor:default}button.flat{background:none;border-color:transparent;color:var(--muted)}
+button.flat:hover{color:var(--ink);background:#e6eeeb}button.danger{color:#af462b}
+input,select{border:1px solid #ced9d5;border-radius:8px;padding:9px 11px;background:#fff;min-width:0;max-width:100%}input:focus,select:focus,button:focus-visible{outline:3px solid #84d6c1;outline-offset:1px}
+header{background:white;border-bottom:1px solid var(--line)}
+.wrap{width:min(1190px,93%);margin:auto}
+.flex,header .wrap,.tools,.line{display:flex;align-items:center;gap:12px}.line,header .wrap{justify-content:space-between}
+header .wrap{min-height:74px}.brand{font-size:23px;letter-spacing:2px;font-weight:750;gap:10px}.brand span{font:600 16px/1 "Segoe UI",sans-serif;letter-spacing:-.4px;color:var(--muted)}
+small,.hint{font-size:13px;color:var(--muted)}.dot{width:8px;height:8px;display:inline-block;margin-right:8px;background:#e29b34;border-radius:50%}.on{background:#0f9673}
+main{display:grid;grid-template-columns:minmax(310px,34%) minmax(0,1fr);gap:28px;padding:30px 0}
+aside{align-self:start;position:sticky;top:20px}
+h1,h2,p{margin:0}h1{font-size:25px;letter-spacing:.7px}h2{font-size:16px;font-weight:650}
+h1 small{margin-left:10px;font:15px Consolas,monospace;color:var(--muted);letter-spacing:0}
+.sheet{border-radius:15px;background:#fff;border:1px solid var(--line);overflow:hidden}
+.studio{background:#103c3d;color:white;border-radius:16px;overflow:hidden;box-shadow:0 6px 16px #1435340a}
+.studio .line{padding:19px 21px 12px}.studio small{color:#b6d6cc}.studio .flat{color:#b6d6cc;font-size:13px;padding:4px 6px}.studio .flat:hover{background:#275153;color:white}
+#pad{width:100%;height:215px;background:radial-gradient(circle,#427067 1px,transparent 1.2px) center/20px 20px;touch-action:none;cursor:crosshair;display:block;color:var(--lime)}
+#result{padding:16px 21px;background:#092f31;min-height:84px}#result b{display:block;color:var(--lime);font-size:19px;margin-bottom:3px}
+.opts{margin-top:19px;padding:20px 21px}.opts .line{margin-bottom:15px}.opts .line:last-child{margin:0}
+input[type=range]{accent-color:var(--teal);width:100%;padding:0;margin:1px 0 15px}
+input[type=checkbox]{appearance:none;width:38px;height:22px;border-radius:14px;position:relative;background:#b7c5c3;border:none;cursor:pointer;margin:0}
+input[type=checkbox]:checked{background:var(--teal)}input[type=checkbox]:before{content:"";width:16px;height:16px;border-radius:50%;background:white;position:absolute;top:3px;left:3px;transition:.18s}
+input[type=checkbox]:checked:before{left:19px}
+.help{margin:15px 4px;line-height:1.8}
+.tools{margin:19px 0 15px;gap:10px;flex-wrap:wrap}
+#search{flex:1;min-width:140px;background:white;padding-left:14px}
+.row{display:grid;grid-template-columns:21% minmax(0,1fr) 31% 58px;gap:8px;padding:12px 18px;align-items:center;min-height:66px;border-bottom:1px solid #e6ebe7}
+.row:last-child{border:0}.row.head{min-height:40px;background:#edf1ed;color:#58716a;font-size:13px;padding-block:9px}
+.row:not(.head):hover{background:#f6fbf8}.row b{font-weight:600;overflow-wrap:anywhere}.row small{display:block;font-weight:400;font-size:12px}
+.row button{padding:6px 8px;font-size:13px}.row svg{color:#03786d;max-width:100%}
+kbd{font:13px/1.9 Consolas,monospace;border:1px solid #dae3de;border-bottom-width:2px;background:#f7f9f6;border-radius:5px;display:inline-block;padding:0 6px;margin:2px 3px 2px 0;color:#264540}
+#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#123b39;color:white;border-radius:10px;padding:11px 22px;z-index:20}
+#warning{padding:12px 18px;border-radius:10px;background:#fff1d8;color:#784812;margin-top:18px}
+dialog{padding:26px;border:1px solid var(--line);border-radius:16px;width:min(460px,95%);color:inherit;box-shadow:0 16px 90px #0b29291f}
+dialog::backdrop{background:#0d28284d;backdrop-filter:blur(3px)}
+dialog label{display:block;margin:15px 0 6px;font-weight:600}dialog input,dialog select{width:100%}
+#arrows{font-size:26px;min-height:44px;letter-spacing:3px;color:var(--teal);word-break:break-all}
+#compass{display:grid;gap:5px;grid-template-columns:repeat(9,1fr);margin:5px 0}#compass button{padding:3px;font-size:20px}#editor p{margin:6px 0}
+#err{min-height:23px;color:#a33e18;font-size:13px;margin:8px 0}#more .line{flex-wrap:wrap;margin-top:16px}#more p{margin:9px 0}
+[hidden]{display:none!important}.empty{padding:48px 18px;text-align:center}
+@media(max-width:900px){main{grid-template-columns:300px minmax(0,1fr);gap:16px}.row{padding:9px 10px;grid-template-columns:18% minmax(0,1fr) 29% 50px}.brand span{display:none}}
+@media(max-width:760px){main{grid-template-columns:1fr;padding-top:18px}aside{position:static}.wrap{width:94%}.brand{font-size:19px}header .wrap{gap:4px;flex-wrap:wrap;padding:12px 0}.flex{gap:7px}#pad{height:160px}.row{font-size:13px}kbd{font-size:11px;padding:0 4px}.opts{padding:14px}.tools{margin-top:12px}}
+</style>
+<header><div class="wrap"><div class="brand flex"><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#006b62"/><path d="M10 12v16h19M21 20l8-8m-8 0h8v8" fill="none" stroke="#cefa76" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>划迹<span>InkGesture</span></div>
+<div class="flex"><span id="status">连接中</span><button id="pause">暂停</button><button id="manage">管理</button></div></div></header>
+<div class="wrap"><div id="warning" hidden><span id="warn"></span> <button id="permit" hidden>打开系统设置</button></div>
+<main>
+<aside>
+<div class="studio">
+<div class="line"><h2>手势练习</h2><button id="clear" class="flat">清空 ↺</button></div>
+<svg id="pad" aria-label="按住左键试画手势"><g id="guide"><svg x="0" width="100%" height="100%" viewBox="0 0 300 210"><path d="M100 50v85q0 15 15 15h85m-16-16 16 16-16 16" stroke="currentColor" fill="none" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="100" cy="50" r="7" stroke="currentColor" stroke-width="4" fill="#103c3d"/></svg></g><polyline id="ink" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+<div id="result"><b id="match">按住左键试画</b><small id="note">试试先向下，再向右。练习不会发送快捷键。</small><button id="use" hidden>使用这条手势</button></div>
+</div>
+<div class="sheet opts"><div class="line"><h2>全局手势</h2><input type="checkbox" id="Enabled" aria-label="启用全局手势"></div>
+<label class="line">按住触发<select id="Button"><option value="right">鼠标右键</option><option value="middle">鼠标中键</option></select></label>
+<label for="Threshold" class="line">起划距离 <span id="distance"></span></label><input type="range" id="Threshold" min="12" max="100">
+<div id="macFallbackBox" hidden>
+<label for="MacFallback">无法最小化时</label>
+<select id="MacFallback" style="width:100%;margin-top:6px">
+<option value="single">仅剩一个可见窗口时隐藏应用</option>
+<option value="all">隐藏应用的所有窗口</option>
+<option value="off">不隐藏应用</option>
+</select>
+<p class="hint">隐藏后可用 ⌘Tab 切回应用。</p>
+</div>
+<label class="line">显示轨迹与动作<input type="checkbox" id="Trail"></label>
+<div class="line"><span>排除应用</span><button id="exclude">设置</button></div></div>
+<p class="hint help">短按保留原功能。按住 Shift 再拖动可临时跳过手势。快捷键和窗口动作作用于前台应用。</p>
+<p class="hint" id="last"></p>
+</aside>
+<section><div class="line"><h1>手势库<small id="count"></small></h1><button id="new" class="primary">＋ 新建手势</button></div>
+<div class="tools"><input id="search" type="search" placeholder="搜索动作、方向或快捷键" aria-label="搜索"><select id="scope" aria-label="筛选应用"></select></div>
+<div class="sheet"><div class="row head"><span>轨迹</span><span>动作</span><span>快捷键 / 窗口</span><span></span></div><div id="list"></div></div></section>
+</main></div>
+<dialog id="editor"><form id="form"><div class="line"><h2 id="title"></h2><button class="flat" type="button" data-close>取消</button></div>
+<label>手势方向</label><div id="arrows"></div><div id="compass"></div><p class="hint">按顺序点方向，最多 10 段。也可以在练习区试画后添加。</p>
+<label for="Name">动作名称</label><input id="Name" placeholder="例如 保存文件" maxlength="28" required>
+<label for="Keys">快捷键或窗口动作</label><input id="Keys" placeholder="Mod+S" list="known" required autocomplete="off"><datalist id="known"></datalist>
+<p class="hint">Minimize 最小化窗口，Maximize 最大化窗口。Mod 在 Windows 代表 Ctrl，在 Mac 代表 ⌘。可用 Ctrl、Shift、Alt、Meta 搭配字母、数字、方向键或 F1–F12。</p>
+<label for="App">仅在此应用生效</label><input id="App" placeholder="留空则全局生效"><p class="hint" id="appHint"></p>
+<div id="err" role="alert"></div><div class="line"><button type="button" class="danger flat" id="remove">删除</button><button class="primary">保存手势</button></div>
+</form></dialog>
+<dialog id="more"><div class="line"><h2>管理划迹</h2><button class="flat" data-close>完成</button></div>
+<label for="ignore">排除应用</label><input id="ignore"><p id="ignoreHint" class="hint"></p><button id="saveIgnore" class="primary">保存排除名单</button>
+<div class="line"><button id="backup">导出配置</button><button id="load">导入配置</button><button id="reset">恢复默认</button><input hidden type="file" id="file" accept=".json"></div>
+<p class="hint">导入划迹 JSON 会替换当前所有规则。配置保存在本机，关闭网页后仍可在托盘或菜单栏打开。</p>
+<div class="line"><small id="version">InkGesture 1.1.4 · 本地运行</small><button id="quit" class="danger">退出划迹</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const $=x=>document.getElementById(x), key=location.hash.slice(1)||sessionStorage.getItem('ink');
+sessionStorage.setItem('ink',key);history.replaceState(null,'','/');
+const dirs='RCDZLQUE',symbols='→↘↓↙←↖↑↗', vectors=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+let c,mac,index,path='',drawn='',toastTimer,seq=0;
+function arrows(s){return [...s].map(k=>symbols[dirs.indexOf(k)]).join(' ')}
+function toast(m){$('toast').hidden=false;$('toast').textContent=m;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3200)}
+async function api(url,data){const res=await fetch('/'+url,{method:'POST',headers:{'X-Ink':key},body:JSON.stringify(data)});if(!res.ok)throw Error(await res.text());return res.json()}
+function keys(s){if(s==='Minimize')return ['最小化'];if(s==='Maximize')return ['最大化'];const spec={Back:['Alt+Left','Meta+['],Forward:['Alt+Right','Meta+]'],Capture:['Meta+Shift+S','Meta+Shift+4'],Top:['Ctrl+Home','Meta+Up'],Bottom:['Ctrl+End','Meta+Down']};
+return (Object.hasOwn(spec,s)?spec[s][mac]:s).split('+').map(k=>({Mod:mac?'⌘':'Ctrl',Alt:mac?'⌥':'Alt',Meta:mac?'⌘':'Win',Left:'←',Right:'→',Up:'↑',Down:'↓'}[k]||k))}
+function plot(s){
+ let x=0,y=0,p=[[0,0]];for(let ch of s){let [a,b]=vectors[dirs.indexOf(ch)];p.push([x+=a,y+=b])}
+ let xs=p.map(v=>v[0]),ys=p.map(v=>v[1]),left=Math.min(...xs),top=Math.min(...ys),w=Math.max(...xs)-left,h=Math.max(...ys)-top,z=Math.min(w?58/w:64,h?28/h:64);
+ let pts=p.map(([x,y])=>[+(36+(x-left-w/2)*z).toFixed(1),+(21+(y-top-h/2)*z).toFixed(1)]);
+ let [a,b]=pts.at(-1),[u,v]=pts.at(-2),rot=Math.atan2(b-v,a-u)*180/Math.PI;
+ return '<svg width="74" height="42" viewBox="0 0 72 42" stroke="currentColor" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><title>'+arrows(s)+'</title><polyline points="'+pts.join(' ')+'"/><circle cx="'+pts[0][0]+'" cy="'+pts[0][1]+'" r="2.7" fill="white"/><path transform="translate('+a+' '+b+') rotate('+rot+')" d="M-6 -5L0 0L-6 5"/></svg>'
+}
+function list(){
+ let q=$('search').value.toLowerCase().trim(),app=$('scope').value,l=$('list');l.replaceChildren();
+ c.Rules.forEach((r,i)=>{
+ if(app==='@global'&&r.App||app.startsWith('app:')&&app.slice(4)!==r.App)return;
+ let k=keys(r.Keys);
+ if(![r.Name,r.App,r.Keys,k.join('+'),arrows(r.Path).replaceAll(' ',''),r.Path,[...r.Path].map(ch=>['右','右下','下','左下','左','左上','上','右上'][dirs.indexOf(ch)]).join('')].join(' ').toLowerCase().includes(q))return;
+ let row=document.createElement('div');row.className='row';row.innerHTML=plot(r.Path)+'<b></b><span></span><button class="flat">编辑</button>';
+ let b=row.querySelector('b');b.textContent=r.Name;let small=document.createElement('small');small.textContent=r.App||arrows(r.Path);b.append(small);
+ k.forEach(a=>{let el=document.createElement('kbd');el.textContent=a;row.querySelector('span').append(el)});row.querySelector('button').onclick=()=>edit(i);l.append(row)
+ });
+ $('count').textContent=l.children.length+' / '+c.Rules.length;
+ if(!l.children.length)l.innerHTML='<p class="empty hint">没有匹配的手势</p>'
+}
+function render(){
+ for(let name of ['Enabled','Trail'])$(name).checked=c[name];
+ $('macFallbackBox').hidden=!mac;$('MacFallback').value=c.MacFallback||'single';
+ $('Button').value=c.Button;$('Threshold').value=c.Threshold;$('distance').textContent=c.Threshold+' px';
+ $('exclude').textContent=c.Ignore?'已设置 · '+c.Ignore.split(',').length:'设置';
+ let scope=$('scope'),old=scope.value;
+ scope.replaceChildren(new Option('全部应用',''),new Option('全局规则','@global'));
+ for(let a of new Set(c.Rules.map(r=>r.App).filter(Boolean)))scope.add(new Option(a,'app:'+a));
+ scope.value=old;if(scope.selectedIndex<0)scope.selectedIndex=0;list()
+}
+async function save(next){c=await api('save',next);render();refresh()}
+async function refresh(){
+ let s=await api('state');mac=s.platform;if(!mac)document.getElementById('version').textContent='InkGesture 1.1.6 · 本地运行';
+ let msg=s.preview?'练习模式':s.blocked?'等待原版退出':!s.ready?'未连接鼠标':s.active?'手势已启用':!c.Enabled?'已关闭':'已暂停';
+ $('status').innerHTML='<i class="dot '+(s.active?'on':'')+'"></i>'+msg;$('pause').textContent=s.paused?'恢复':'暂停';$('pause').disabled=!s.ready||s.blocked||!c.Enabled;
+ let warning=s.blocked?'检测到 WGestures 正在运行，划迹暂不接管鼠标。可先用左键练习，退出原版后会自动接管。':s.notice||'';
+ $('warning').hidden=!warning;$('warn').textContent=warning;$('permit').hidden=!mac||s.ready||s.preview;
+ $('last').textContent=s.last?'最近一次  '+s.last:''
+}
+for(let id of ['Button','Threshold','Enabled','Trail','MacFallback'])$(id).onchange=async e=>{try{await save({...c,[id]:(id==='Button'||id==='MacFallback')?e.target.value:id==='Threshold'?+e.target.value:e.target.checked})}catch(e){render();toast(e.message)}};
+$('Threshold').oninput=e=>$('distance').textContent=e.target.value+' px';
+$('search').oninput=list;$('scope').onchange=list;$('pause').onclick=async()=>{await api('pause');refresh()};
+$('permit').onclick=()=>api('permission');
+function edit(i,p=''){
+ index=i;let r=c.Rules[i];path=r?r.Path:p;
+ $('title').textContent=r?'编辑手势':'新建手势';$('remove').hidden=!r;
+ for(let id of ['Name','Keys','App'])$(id).value=r?r[id]:'';
+ if(!r&&$('scope').value.startsWith('app:'))$('App').value=$('scope').value.slice(4);
+ $('arrows').textContent=arrows(path)||'选择方向';$('err').textContent='';$('editor').showModal()
+}
+$('new').onclick=()=>edit(-1);
+for(let s of symbols+'⌫'){
+ let btn=document.createElement('button');btn.type='button';btn.textContent=s;btn.onclick=()=>{let d=dirs[symbols.indexOf(s)];if(s==='⌫')path=path.slice(0,-1);else if(path.length<10&&!path.endsWith(d))path+=d;$('arrows').textContent=arrows(path)||'选择方向'};$('compass').append(btn)
+}
+function setupKnown(){for(let v of 'Mod+C Mod+V Mod+X Mod+S Mod+Z Mod+Shift+Z Mod+A Mod+F Mod+T Mod+W Mod+R Mod+Shift+T Ctrl+Tab Ctrl+Shift+Tab Back Forward Top Bottom Capture Minimize Maximize Enter Esc Space F5'.split(' '))$('known').append(new Option(keys(v).join(' + '),v));}
+$('form').onsubmit=async e=>{
+ e.preventDefault();let r={Path:path};for(let id of ['Name','Keys','App'])r[id]=$(id).value.trim();
+ r.Keys=r.Keys.split('+').map(k=>k.trim()).map(k=>k.length===1?k.toUpperCase():k).join('+');
+ let rules=c.Rules.slice();rules[index<0?rules.length:index]=r;
+ try{await save({...c,Rules:rules});$('editor').close();toast('手势已保存')}catch(e){$('err').textContent=e.message}
+};
+$('remove').onclick=async()=>{if(confirm('删除这条手势？')){await save({...c,Rules:c.Rules.filter((_,i)=>i!==index)});$('editor').close()}};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('manage').onclick=$('exclude').onclick=()=>{$('ignore').value=c.Ignore;$('more').showModal()};
+$('saveIgnore').onclick=async()=>{await save({...c,Ignore:$('ignore').value.split(/[,，]/).map(s=>s.trim()).filter(Boolean).join(',')});$('more').close();toast('排除名单已保存')};
+$('backup').onclick=()=>{let a=document.createElement('a');a.download='InkGesture.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(c,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async e=>{let f=e.target.files[0];e.target.value='';if(!f||!confirm('用所选配置替换全部手势和偏好？'))return;try{if(f.size>131072)throw Error('文件太大');let j=JSON.parse(await f.text());if(!Array.isArray(j.Rules))throw Error('请选择划迹导出的配置');await save(j);$('more').close();toast('已导入配置')}catch(e){alert(e.message)}};
+$('reset').onclick=async()=>{if(confirm('恢复默认并替换全部规则和设置？')){c=await api('reset');render();$('more').close();refresh()}};
+$('quit').onclick=async()=>{await api('quit');$('more').close();offline('划迹已退出')};
+let pts=null,pad=$('pad');
+function point(e){let b=pad.getBoundingClientRect();return {X:Math.round(e.clientX-b.left),Y:Math.round(e.clientY-b.top)}}
+$('clear').onclick=()=>{seq++;pts=null;$('ink').setAttribute('points','');$('guide').style.display='';$('match').textContent='按住左键试画';$('note').textContent='试试先向下，再向右。练习不会发送快捷键。';$('use').hidden=true};
+pad.onpointerdown=e=>{if(e.button!==0)return;seq++;pad.setPointerCapture(e.pointerId);pts=[point(e)];$('ink').setAttribute('points','');$('guide').style.display='none';$('use').hidden=true};
+pad.onpointermove=e=>{if(!pts||pts.length>=2047)return;pts.push(point(e));$('ink').setAttribute('points',pts.map(p=>p.X+','+p.Y).join(' '))};
+pad.onpointercancel=$('clear').onclick;
+pad.onpointerup=async e=>{if(!pts)return;let arr=pts,s=seq;pts=null;arr.push(point(e));let r=await api('try',arr);if(seq!==s)return;drawn=r.path;
+ $('match').textContent=drawn.length>10?'方向过多':drawn?r.arrows+'  '+(r.name||'未绑定'):'再画长一点';
+ $('note').textContent=drawn?'仅预览全局规则  ':'起划距离为 '+c.Threshold+' px';$('use').hidden=!drawn||drawn.length>10;$('use').textContent=r.name?'编辑手势':'添加手势'
+};
+$('use').onclick=()=>edit(c.Rules.findIndex(r=>r.Path===drawn&&!r.App),drawn);
+let timer;function offline(t){clearInterval(timer);$('status').textContent='已断开';$('warning').hidden=false;$('warn').textContent=t+'。请重新打开划迹。';document.querySelector('main').inert=true}
+(async()=>{try{c=await api('config');await refresh();setupKnown();render();let sample=mac?'Google Chrome, AutoCAD':'chrome.exe, acad.exe';$('ignoreHint').textContent='多个进程名用逗号分隔，如 '+sample;$('appHint').textContent='填写进程名，如 '+sample.split(',')[0]+'。同名应用的专用规则优先。';timer=setInterval(()=>refresh().catch(()=>offline('未连接到划迹')),1800)}catch(e){offline(e.message)}})()
+</script></html>
+
