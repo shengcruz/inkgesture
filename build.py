@@ -1,12 +1,15 @@
 """Build Windows amd64 and universal macOS from this directory. Python 3.10+, Go 1.25."""
-import os, shutil, subprocess, struct, zipfile, plistlib, zlib, hashlib, sys
+import argparse, os, shutil, subprocess, struct, zipfile, plistlib, zlib, hashlib, sys, tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
-os.chdir(root)
-work, out = Path('.work'), Path('dist')
-work.mkdir(exist_ok=True)
-out.mkdir(exist_ok=True)
+work, out = root/'.work', root/'dist'
+VERSION = '1.2.0'
+WIN_EXE = 'InkGesture.exe'
+WIN_ZIP = f'InkGesture-{VERSION}-Windows-x64.zip'
+MAC_ZIP = 'InkGesture-macOS-Universal.zip'
+SRC_ZIP = 'InkGesture-source.zip'
+DOCUMENTS = ('LICENSE', 'README.md', 'THIRD_PARTY.txt')
 be=lambda n:struct.pack('>I',n)
 
 def app_icon(n):
@@ -30,12 +33,12 @@ def app_icon(n):
     return bytes.fromhex("89504e470d0a1a0a")+chunk(b'IHDR',be(n)*2+bytes([8,6,0,0,0]))+chunk(b'IDAT',zlib.compress(rows))+chunk(b'IEND',b'')
 
 def binary(name):
-    result=shutil.which(name) or next(work.glob('**/'+name+'.exe'),None)
+    result=shutil.which(name) or next(work.glob('**/'+name+('.exe' if os.name=='nt' else '')),None)
     if not result: raise RuntimeError('Missing tool '+name)
     return str(Path(result).resolve())
 
 def run(*args,**env):
-    subprocess.run(list(map(str,args)),env=dict(os.environ,**env),check=True)
+    subprocess.run(list(map(str,args)),cwd=root,env=dict(os.environ,**env),check=True)
 
 def build(osname,arch,dest):
     run('go','build','-trimpath','-buildvcs=false','-ldflags',
@@ -52,7 +55,7 @@ def set_version(win):
     """Embed Windows VERSIONINFO, preserving the application icon."""
     import ctypes as ct
     from ctypes import wintypes as wt
-    ver=(1,1,6,0)
+    ver=(*map(int,VERSION.split('.')),0)
     def pad(value):
         return value+bytes(-len(value)%4)
     def wide(s):
@@ -84,26 +87,39 @@ def set_version(win):
         raise ct.WinError(error)
     if not end(h,False): raise ct.WinError(ct.get_last_error())
 
-def pack():
-    icons={s:app_icon(s) for s in (16,32,64,128,256,512)}
+def add_documents(z):
+    for name in DOCUMENTS:
+        entry(z, name, (root/name).read_bytes())
+
+def source_files():
+    # Only ship tracked source inputs. Personal REA notes and local ignore files
+    # are not present in the public repository and are not build dependencies.
+    yield from sorted(root.glob('*.go'))
+    for name in ('go.mod','go.sum','index.html','build.py','verify.py',*DOCUMENTS):
+        yield root/name
+    form = root/'.github/ISSUE_TEMPLATE/feedback.yml'
+    if form.is_file():
+        yield form
+
+def pack_windows(stage, icons):
     head,pixels=bytearray(struct.pack('<HHH',0,1,5)),bytearray()
     for s,b in list(icons.items())[:5]:
         head.extend(struct.pack('<BBBBHHII',s%256,s%256,0,0,1,32,len(b),86+len(pixels)))
         pixels.extend(b)
-    (work/'InkGesture.ico').write_bytes(head+pixels)
-    win=out/'InkGesture.exe'
-    if '--mac-only' not in sys.argv:
-        run(binary('rsrc'),'-arch','amd64','-ico',work/'InkGesture.ico','-o','ink_windows_amd64.syso')
-        import tempfile
-        with tempfile.TemporaryDirectory(dir=work) as tmp:
-            staged=Path(tmp)/'InkGesture.exe'
-            build('windows','amd64',staged)
-            if os.name=='nt':set_version(staged)
-            os.replace(staged, win)
-    if '--windows-only' in sys.argv:
-        return package_source(win,out/'InkGesture-macOS-Universal.zip')
+    icon=stage/'InkGesture.ico'
+    icon.write_bytes(head+pixels)
+    run(binary('rsrc'),'-arch','amd64','-ico',icon,'-o',root/'ink_windows_amd64.syso')
+    win=stage/WIN_EXE
+    build('windows','amd64',win)
+    if os.name=='nt':
+        set_version(win)
+    with zipfile.ZipFile(stage/WIN_ZIP,'w') as z:
+        entry(z,WIN_EXE,win.read_bytes(),True)
+        add_documents(z)
+
+def pack_mac(stage, icons):
     rc=binary('rcodesign')
-    app=work/'InkGesture.app'
+    app=stage/'InkGesture.app'
     contents=app/'Contents'
     exe=contents/'MacOS'/'InkGesture'
     exe.parent.mkdir(parents=True,exist_ok=True)
@@ -113,40 +129,52 @@ def pack():
     (resources/'InkGesture.icns').write_bytes(b'icns'+be(len(data)+8)+data)
     info=dict(CFBundleIdentifier="local.inkgesture.desktop",CFBundleName="InkGesture",
         CFBundleDisplayName="划迹",CFBundleExecutable="InkGesture",CFBundleIconFile="InkGesture",
-        CFBundlePackageType="APPL",CFBundleInfoDictionaryVersion="6.0",CFBundleShortVersionString="1.1.4",
-        CFBundleVersion="3",LSMinimumSystemVersion="12.0",LSUIElement=True,NSHighResolutionCapable=True,
+        CFBundlePackageType="APPL",CFBundleInfoDictionaryVersion="6.0",CFBundleShortVersionString=VERSION,
+        CFBundleVersion="4",LSMinimumSystemVersion="12.0",LSUIElement=True,NSHighResolutionCapable=True,
         NSInputMonitoringUsageDescription="划迹使用鼠标按键和移动事件识别手势。")
     (contents/'Info.plist').write_bytes(plistlib.dumps(info))
-    for cpu in ['amd64','arm64']:build('darwin',cpu,work/cpu)
-    run(rc,'macho-universal-create','--output',exe,work/'amd64',work/'arm64')
+    for cpu in ['amd64','arm64']:build('darwin',cpu,stage/cpu)
+    run(rc,'macho-universal-create','--output',exe,stage/'amd64',stage/'arm64')
     run(rc,'sign',app)
-    fat=exe.read_bytes()
-    assert fat[:8]==bytes.fromhex('cafebabe00000002')
-    for i,cpu in enumerate([0x1000007,0x100000c]):
-        cp,sub,offset,size,align=struct.unpack_from('>5I',fat,8+20*i)
-        assert cp==cpu and offset%(1<<align)==0 and offset+size<=len(fat)
-        assert fat[offset:offset+4]==bytes.fromhex('cffaedfe')
-        assert b'local.inkgesture.desktop' in fat[offset:offset+size]
-    mac=out/'InkGesture-macOS-Universal.zip'
-    with zipfile.ZipFile(mac,'w') as z:
-        for f in app.rglob('*'):
-            if f.is_file():entry(z,f.relative_to(work).as_posix(),f.read_bytes(),f==exe)
-        for f in ('README.md','THIRD_PARTY.txt'):entry(z,f,Path(f).read_bytes())
-    with zipfile.ZipFile(mac) as z:
-        assert z.testzip()==None
-        assert z.getinfo('InkGesture.app/Contents/MacOS/InkGesture').external_attr>>16==0o100755
-        assert 'InkGesture.app/Contents/_CodeSignature/CodeResources' in z.namelist()
-    package_source(win,mac)
+    with zipfile.ZipFile(stage/MAC_ZIP,'w') as z:
+        for f in sorted(app.rglob('*')):
+            if f.is_file():
+                entry(z,f.relative_to(stage).as_posix(),f.read_bytes(),f==exe)
+        add_documents(z)
 
-def package_source(win,mac):
-    src=out/'InkGesture-source.zip'
-    with zipfile.ZipFile(src,'w') as z:
-        for f in [*Path('.').glob('*.go'),*map(Path,['go.mod','go.sum','index.html','build.py','verify.py','README.md','THIRD_PARTY.txt','REA.md','.gitignore'])]:
-            entry(z,f.name,f.read_bytes())
-    for name in ['README.md','THIRD_PARTY.txt']:shutil.copyfile(name,out/name)
-    (out/'SHA256.txt').write_text(''.join(hashlib.sha256(f.read_bytes()).hexdigest()+'  '+f.name+'\n' for f in (win,mac,src)),encoding='ascii')
+def pack():
+    parser=argparse.ArgumentParser(description=__doc__)
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--mac-only',action='store_true')
+    mode.add_argument('--windows-only',action='store_true')
+    args=parser.parse_args()
+    work.mkdir(exist_ok=True)
+    out.mkdir(exist_ok=True)
+    icons={s:app_icon(s) for s in (16,32,64,128,256,512)}
+    # Never reuse a previous app bundle or list stale binaries in the manifest.
+    with tempfile.TemporaryDirectory(prefix='ink-build-',dir=work) as tmp:
+        stage=Path(tmp)
+        names=[]
+        if not args.mac_only:
+            pack_windows(stage,icons)
+            names.extend([WIN_EXE,WIN_ZIP])
+        if not args.windows_only:
+            pack_mac(stage,icons)
+            names.append(MAC_ZIP)
+        with zipfile.ZipFile(stage/SRC_ZIP,'w') as z:
+            for f in source_files():
+                entry(z,f.relative_to(root).as_posix(),f.read_bytes())
+        names.append(SRC_ZIP)
+        for name in DOCUMENTS:
+            shutil.copyfile(root/name,stage/name)
+        (stage/'SHA256.txt').write_text(''.join(
+            hashlib.sha256((stage/name).read_bytes()).hexdigest()+'  '+name+'\n'
+            for name in names),encoding='ascii',newline='\n')
+        run(sys.executable,'-B',root/'verify.py','--directory',stage,*sys.argv[1:])
+        for name in (*names,*DOCUMENTS,'SHA256.txt'):
+            os.replace(stage/name,out/name)
+        print(f'InkGesture {VERSION} packaged in {out}')
 
 if __name__=='__main__':
     pack()
-    run(sys.executable,'verify.py')
 

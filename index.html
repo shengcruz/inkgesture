@@ -47,10 +47,25 @@ dialog label{display:block;margin:15px 0 6px;font-weight:600}dialog input,dialog
 [hidden]{display:none!important}.empty{padding:48px 18px;text-align:center}
 @media(max-width:900px){main{grid-template-columns:300px minmax(0,1fr);gap:16px}.row{padding:9px 10px;grid-template-columns:18% minmax(0,1fr) 29% 50px}.brand span{display:none}}
 @media(max-width:760px){main{grid-template-columns:1fr;padding-top:18px}aside{position:static}.wrap{width:94%}.brand{font-size:19px}header .wrap{gap:4px;flex-wrap:wrap;padding:12px 0}.flex{gap:7px}#pad{height:160px}.row{font-size:13px}kbd{font-size:11px;padding:0 4px}.opts{padding:14px}.tools{margin-top:12px}}
+.safety{padding:13px 0;border-bottom:1px solid var(--line);font-size:13px;color:#435e5d;flex-wrap:wrap}
+#emergency{color:#72462d}#pause.danger{background:#fff5ee;border-color:#e8beaa}
+.power,.flex#presets,#more .flex{flex-wrap:wrap}.feedback{display:inline-block;color:var(--teal);font-size:13px;margin:8px 4px;text-underline-offset:3px}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}
+.quick button{text-align:left;padding:12px 15px;border-radius:12px;color:var(--teal)}
+.quick small{display:block;font-weight:400;margin-top:3px}.quick button:hover{background:#eef8f1}
+dialog p{margin:12px 0}#more{width:min(540px,95%)}#more>.line{margin-top:0}
+#presets{gap:7px}#presets button{font-size:13px;padding:6px 10px}#presets button[aria-pressed=true]{background:#ecf9e3;border-color:#58907a;color:#00584f}
+#advanced{border-top:1px solid var(--line);margin-top:18px;padding-top:15px}
+summary{cursor:pointer;color:var(--teal);font-weight:600}
+#importError{color:#a33e18;overflow-wrap:anywhere}#changes{max-height:200px;overflow:auto;overflow-wrap:anywhere;white-space:pre-line;background:var(--bg);margin-top:8px;padding:12px;border-radius:9px;font-size:13px;line-height:1.9}
+@media(max-width:590px){.quick{gap:6px}.quick button{padding:9px 4px;text-align:center;font-size:13px}.quick small{display:none}.power button{padding:7px 10px}.power{font-size:13px}dialog{padding:17px}.row{gap:4px}.line{gap:6px}.safety{gap:4px}.row span{overflow-wrap:anywhere}}
 </style>
-<header><div class="wrap"><div class="brand flex"><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#006b62"/><path d="M10 12v16h19M21 20l8-8m-8 0h8v8" fill="none" stroke="#cefa76" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>划迹<span>InkGesture</span></div>
-<div class="flex"><span id="status">连接中</span><button id="pause">暂停</button><button id="manage">管理</button></div></div></header>
-<div class="wrap"><div id="warning" hidden><span id="warn"></span> <button id="permit" hidden>打开系统设置</button></div>
+<header><div class="wrap"><div class="brand flex"><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#006b62"/><path d="M10 12v16h19M21 20l8-8m-8 0h8v8" fill="none" stroke="#cefa76" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>划迹<span id="version">InkGesture 1.2.0</span></div>
+<div class="flex power"><span id="status" role="status">连接中</span>
+<button id="pause" class="primary" disabled>开启手势</button><button id="quit" class="danger" disabled>退出划迹</button></div></div></header>
+<div class="wrap">
+<div class="line safety"><span id="tip">每次启动时手势默认关闭。关闭网页不会退出程序。</span><span id="emergency" hidden>紧急退出　<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F10</kbd></span></div>
+<div id="warning" hidden><span id="warn"></span> <button id="permit" hidden>打开系统设置</button></div>
 <main>
 <aside>
 <div class="studio">
@@ -58,7 +73,7 @@ dialog label{display:block;margin:15px 0 6px;font-weight:600}dialog input,dialog
 <svg id="pad" aria-label="按住左键试画手势"><g id="guide"><svg x="0" width="100%" height="100%" viewBox="0 0 300 210"><path d="M100 50v85q0 15 15 15h85m-16-16 16 16-16 16" stroke="currentColor" fill="none" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="100" cy="50" r="7" stroke="currentColor" stroke-width="4" fill="#103c3d"/></svg></g><polyline id="ink" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
 <div id="result"><b id="match">按住左键试画</b><small id="note">试试先向下，再向右。练习不会发送快捷键。</small><button id="use" hidden>使用这条手势</button></div>
 </div>
-<div class="sheet opts"><div class="line"><h2>全局手势</h2><input type="checkbox" id="Enabled" aria-label="启用全局手势"></div>
+<div class="sheet opts"><div class="line"><h2>操作偏好</h2><button class="flat" id="manage">备份与重置</button></div>
 <label class="line">按住触发<select id="Button"><option value="right">鼠标右键</option><option value="middle">鼠标中键</option></select></label>
 <label for="Threshold" class="line">起划距离 <span id="distance"></span></label><input type="range" id="Threshold" min="12" max="100">
 <div id="macFallbackBox" hidden>
@@ -74,8 +89,14 @@ dialog label{display:block;margin:15px 0 6px;font-weight:600}dialog input,dialog
 <div class="line"><span>排除应用</span><button id="exclude">设置</button></div></div>
 <p class="hint help">短按保留原功能。按住 Shift 再拖动可临时跳过手势。快捷键和窗口动作作用于前台应用。</p>
 <p class="hint" id="last"></p>
+<a class="feedback" href="https://github.com/shengcruz/inkgesture/issues/new/choose" rel="noreferrer" target="_blank">到 GitHub 反馈问题 ↗</a>
 </aside>
 <section><div class="line"><h1>手势库<small id="count"></small></h1><button id="new" class="primary">＋ 新建手势</button></div>
+<div class="quick">
+<button id="protect"><b>绘图防误触</b><small>选择要排除的应用</small></button>
+<button id="browser"><b>左划关标签</b><small>只对所选浏览器生效</small></button>
+<button id="transfer"><b>跨电脑迁移</b><small>导出或合并手势</small></button>
+</div>
 <div class="tools"><input id="search" type="search" placeholder="搜索动作、方向或快捷键" aria-label="搜索"><select id="scope" aria-label="筛选应用"></select></div>
 <div class="sheet"><div class="row head"><span>轨迹</span><span>动作</span><span>快捷键 / 窗口</span><span></span></div><div id="list"></div></div></section>
 </main></div>
@@ -87,11 +108,27 @@ dialog label{display:block;margin:15px 0 6px;font-weight:600}dialog input,dialog
 <label for="App">仅在此应用生效</label><input id="App" placeholder="留空则全局生效"><p class="hint" id="appHint"></p>
 <div id="err" role="alert"></div><div class="line"><button type="button" class="danger flat" id="remove">删除</button><button class="primary">保存手势</button></div>
 </form></dialog>
-<dialog id="more"><div class="line"><h2>管理划迹</h2><button class="flat" data-close>完成</button></div>
-<label for="ignore">排除应用</label><input id="ignore"><p id="ignoreHint" class="hint"></p><button id="saveIgnore" class="primary">保存排除名单</button>
-<div class="line"><button id="backup">导出配置</button><button id="load">导入配置</button><button id="reset">恢复默认</button><input hidden type="file" id="file" accept=".json"></div>
-<p class="hint">导入划迹 JSON 会替换当前所有规则。配置保存在本机，关闭网页后仍可在托盘或菜单栏打开。</p>
-<div class="line"><small id="version">InkGesture 1.1.4 · 本地运行</small><button id="quit" class="danger">退出划迹</button></div></dialog>
+<dialog id="exceptions"><div class="line"><h2>绘图防误触</h2><button class="flat" data-close>取消</button></div>
+<p class="hint">在这些应用中，鼠标操作将交给原应用处理。点一下添加，再点一次移除。</p>
+<div id="presets" class="flex"></div>
+<label for="ignore">排除应用</label><input id="ignore" autocomplete="off"><p id="ignoreHint" class="hint"></p>
+<div class="line"><button id="chooseExe">选择 .exe 文件</button><input type="file" hidden id="exe" accept=".exe"><button id="saveIgnore" class="primary">保存排除名单</button></div></dialog>
+<dialog id="web"><div class="line"><h2>左划关闭当前标签页</h2><button class="flat" data-close>取消</button></div>
+<label for="target">选择浏览器</label><select id="target"></select><p id="browserHint"></p>
+<p class="hint">关闭最后一个标签页可能会关闭窗口。可在手势库删除这条专用规则，恢复全局左划动作。</p>
+<button class="primary" id="applyBrowser">添加浏览器规则</button></dialog>
+<dialog id="more"><div class="line"><h2>跨电脑迁移</h2><button class="flat" data-close>完成</button></div>
+<p class="hint">在原电脑导出手势，把 JSON 文件传到这台电脑，再选择导入。只合并手势，保留本机偏好和排除名单。无需账号。</p>
+<div class="flex"><button id="exportRules" class="primary">导出手势</button><button id="load">导入手势</button><input hidden type="file" id="file" accept=".json"></div>
+<div id="review" hidden><label class="line">替换冲突的本机手势<input type="checkbox" id="overwrite"></label>
+<b id="summary" role="status"></b><div id="changes" tabindex="0"></div>
+<p class="hint">请核对快捷键与应用范围，只导入可信文件。确认后自动备份本机设置。</p>
+<button class="primary" id="applyImport" disabled>确认合并</button></div>
+<p id="importError" role="alert"></p>
+<details id="advanced"><summary>本机备份与重置</summary>
+<p class="hint">完整备份包含手势和偏好。恢复后会替换全部本机设置。撤销导入会恢复最近一次导入前的备份。</p>
+<div class="flex"><button id="backup">完整备份</button><button id="restore">恢复备份</button>
+<input hidden type="file" id="full" accept=".json"><button id="undo">撤销导入</button><button id="reset" class="danger">恢复默认</button></div></details></dialog>
 <div id="toast" role="status" hidden></div>
 <script>
 'use strict';
@@ -125,7 +162,7 @@ function list(){
  if(!l.children.length)l.innerHTML='<p class="empty hint">没有匹配的手势</p>'
 }
 function render(){
- for(let name of ['Enabled','Trail'])$(name).checked=c[name];
+ $('Trail').checked=c.Trail;
  $('macFallbackBox').hidden=!mac;$('MacFallback').value=c.MacFallback||'single';
  $('Button').value=c.Button;$('Threshold').value=c.Threshold;$('distance').textContent=c.Threshold+' px';
  $('exclude').textContent=c.Ignore?'已设置 · '+c.Ignore.split(',').length:'设置';
@@ -135,17 +172,38 @@ function render(){
  scope.value=old;if(scope.selectedIndex<0)scope.selectedIndex=0;list()
 }
 async function save(next){c=await api('save',next);render();refresh()}
-async function refresh(){
- let s=await api('state');mac=s.platform;if(!mac)document.getElementById('version').textContent='InkGesture 1.1.6 · 本地运行';
- let msg=s.preview?'练习模式':s.blocked?'等待原版退出':!s.ready?'未连接鼠标':s.active?'手势已启用':!c.Enabled?'已关闭':'已暂停';
- $('status').innerHTML='<i class="dot '+(s.active?'on':'')+'"></i>'+msg;$('pause').textContent=s.paused?'恢复':'暂停';$('pause').disabled=!s.ready||s.blocked||!c.Enabled;
- let warning=s.blocked?'检测到 WGestures 正在运行，划迹暂不接管鼠标。可先用左键练习，退出原版后会自动接管。':s.notice||'';
+let busy=false,closed=false,epoch=0;
+function showState(s){
+ if(closed)return;
+ mac=s.platform;
+ $('version').textContent='InkGesture '+s.version;
+ $('tip').textContent=s.preview?'练习模式不会接管鼠标。':'启动时默认关闭。关网页不退出程序，也可在'+(mac?'菜单栏':'托盘')+'开关手势。';
+ $('emergency').hidden=!!mac||s.preview||!s.emergencyReady;
+ let msg=s.preview?'练习模式':s.active?'手势已开启':s.paused?'手势已关闭':'监听异常';
+ $('status').innerHTML='<i class="dot '+(s.active?'on':'')+'"></i>'+msg;
+ let b=$('pause');
+ b.textContent=s.paused?'开启手势':'关闭手势';b.className=s.paused?'primary':'danger';b.dataset.on=String(s.paused);
+ b.disabled=busy||s.preview||(s.paused&&(s.blocked||(mac?!s.ready:!s.emergencyReady)));
+ $('quit').disabled=false;
+ let warning=s.blocked?'请先退出 WGestures，再手动开启划迹。':s.notice||'';
  $('warning').hidden=!warning;$('warn').textContent=warning;$('permit').hidden=!mac||s.ready||s.preview;
  $('last').textContent=s.last?'最近一次  '+s.last:''
 }
-for(let id of ['Button','Threshold','Enabled','Trail','MacFallback'])$(id).onchange=async e=>{try{await save({...c,[id]:(id==='Button'||id==='MacFallback')?e.target.value:id==='Threshold'?+e.target.value:e.target.checked})}catch(e){render();toast(e.message)}};
+async function refresh(){
+ if(busy||closed)return;
+ const stamp=++epoch,s=await api('state');
+ if(stamp===epoch)showState(s)
+}
+$('pause').onclick=async()=>{
+ if(busy||closed)return;
+ const on=$('pause').dataset.on==='true';
+ busy=true;epoch++;$('pause').disabled=true;
+ try{const s=await api('enabled',on);busy=false;showState(s)}
+ catch(e){busy=false;toast(e.message);refresh().catch(()=>offline('未连接到划迹'))}
+};
+for(let id of ['Button','Threshold','Trail','MacFallback'])$(id).onchange=async e=>{try{await save({...c,[id]:(id==='Button'||id==='MacFallback')?e.target.value:id==='Threshold'?+e.target.value:e.target.checked})}catch(e){render();toast(e.message)}};
 $('Threshold').oninput=e=>$('distance').textContent=e.target.value+' px';
-$('search').oninput=list;$('scope').onchange=list;$('pause').onclick=async()=>{await api('pause');refresh()};
+$('search').oninput=list;$('scope').onchange=list;
 $('permit').onclick=()=>api('permission');
 function edit(i,p=''){
  index=i;let r=c.Rules[i];path=r?r.Path:p;
@@ -167,13 +225,120 @@ $('form').onsubmit=async e=>{
 };
 $('remove').onclick=async()=>{if(confirm('删除这条手势？')){await save({...c,Rules:c.Rules.filter((_,i)=>i!==index)});$('editor').close()}};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-$('manage').onclick=$('exclude').onclick=()=>{$('ignore').value=c.Ignore;$('more').showModal()};
-$('saveIgnore').onclick=async()=>{await save({...c,Ignore:$('ignore').value.split(/[,，]/).map(s=>s.trim()).filter(Boolean).join(',')});$('more').close();toast('排除名单已保存')};
-$('backup').onclick=()=>{let a=document.createElement('a');a.download='InkGesture.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(c,null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
-$('load').onclick=()=>$('file').click();
-$('file').onchange=async e=>{let f=e.target.files[0];e.target.value='';if(!f||!confirm('用所选配置替换全部手势和偏好？'))return;try{if(f.size>131072)throw Error('文件太大');let j=JSON.parse(await f.text());if(!Array.isArray(j.Rules))throw Error('请选择划迹导出的配置');await save(j);$('more').close();toast('已导入配置')}catch(e){alert(e.message)}};
-$('reset').onclick=async()=>{if(confirm('恢复默认并替换全部规则和设置？')){c=await api('reset');render();$('more').close();refresh()}};
-$('quit').onclick=async()=>{await api('quit');$('more').close();offline('划迹已退出')};
+function normalize(name){return name.trim().toLowerCase().replace(/\.exe$/,'').replace(/\.app$/,'')}
+function ignores(){
+ let byName=new Map();
+ for(let app of $('ignore').value.split(/[,，]/).map(v=>v.trim()).filter(Boolean))byName.set(normalize(app),app);
+ return byName
+}
+function toggleApp(app,add=false){
+ let names=ignores(),id=normalize(app);
+ if(!add&&names.has(id))names.delete(id);else names.set(id,app);
+ $('ignore').value=[...names.values()].join(', ');markApps()
+}
+function markApps(){
+ let selected=ignores();
+ for(let b of $('presets').children)b.setAttribute('aria-pressed',selected.has(normalize(b.value)))
+}
+$('ignore').oninput=markApps;
+$('protect').onclick=$('exclude').onclick=()=>{
+ $('ignore').value=c.Ignore;$('presets').replaceChildren();
+ for(let [label,win,apple] of [['AutoCAD','acad.exe'],['Photoshop','Photoshop.exe','Adobe Photoshop'],['Illustrator','Illustrator.exe','Adobe Illustrator'],['Blender','blender.exe'],['SketchUp','SketchUp.exe'],['Krita','krita.exe']]){
+  let b=document.createElement('button');b.textContent=label;b.value=mac?(apple||label):win;
+  b.onclick=()=>toggleApp(b.value);$('presets').append(b)
+ }
+ $('chooseExe').hidden=!!mac;markApps();$('exceptions').showModal()
+};
+$('chooseExe').onclick=()=>$('exe').click();
+$('exe').onchange=e=>{
+ const f=e.target.files[0];e.target.value='';
+ if(f&&/\.exe$/i.test(f.name)&&!f.name.match(/[,，]/))toggleApp(f.name,true)
+};
+$('saveIgnore').onclick=async()=>{
+ try{await save({...c,Ignore:[...ignores().values()].join(',')});$('exceptions').close();toast('已保存排除名单')}
+ catch(e){alert(e.message)}
+};
+function targetRule(){return c.Rules.find(r=>r.Path==='L'&&normalize(r.App)===normalize($('target').value))}
+$('target').onchange=()=>{
+ const old=targetRule(),excluded=c.Ignore.split(',').some(a=>normalize(a)===normalize($('target').value));
+ $('browserHint').textContent=excluded?'这个浏览器在排除名单中，请先从名单移除。':old?'已设置左划动作「'+old.Name+'」。请在手势库编辑这条规则。':'按住'+(c.Button==='right'?'右键':'中键')+'向左划 ←，松开时发送 '+keys('Mod+W').join(' + ')+'。其他应用保持原设置。';
+ $('applyBrowser').disabled=!!old||excluded
+};
+$('browser').onclick=()=>{
+ const options=[['Google Chrome','chrome.exe'],['Microsoft Edge','msedge.exe'],['Firefox','firefox.exe'],['Brave Browser','brave.exe']];
+ if(mac)options.push(['Safari']);
+ $('target').replaceChildren(...options.map(([label,exe])=>new Option(label,mac?label:exe)));
+ $('target').onchange();$('web').showModal()
+};
+$('applyBrowser').onclick=async()=>{
+ const App=$('target').value;
+ if(targetRule())return;
+ try{
+  await save({...c,Rules:[...c.Rules,{Path:'L',Name:'关闭标签页',Keys:'Mod+W',App}]});
+  $('web').close();$('scope').value='app:'+App;$('search').value='';list();toast('已添加左划关闭标签页')
+ }catch(e){alert(e.message)}
+};
+function download(name,data){
+ const a=document.createElement('a');a.download=name+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+let data,base,rev=0;
+function clearReview(){
+ rev++;data=base=null;$('overwrite').checked=false;$('review').hidden=true;
+ $('applyImport').disabled=true;$('importError').textContent='';$('summary').textContent='';$('changes').replaceChildren()
+}
+function transfer(advanced){clearReview();$('advanced').open=advanced;$('more').showModal()}
+$('manage').onclick=()=>transfer(true);$('transfer').onclick=()=>transfer(false);
+$('backup').onclick=()=>download('InkGesture-backup',c);
+$('exportRules').onclick=async()=>{try{download('InkGesture-gestures',await api('portable'))}catch(e){$('importError').textContent=e.message}};
+$('load').onclick=()=>$('file').click();$('restore').onclick=()=>$('full').click();
+async function review(){
+ const id=++rev,overwrite=$('overwrite').checked;
+ $('applyImport').disabled=true;$('importError').textContent='';$('summary').textContent='正在核对…';$('changes').replaceChildren();
+ try{
+  const p=await api(overwrite?'plan-overwrite':'plan',data);
+  if(id!==rev)return;
+  const added=p.Config.Rules.slice(base.Rules.length).map(r=>'新增　'+(r.App||'全局')+' · '+arrows(r.Path)+'　'+r.Name+'　'+keys(r.Keys).join('+'));
+  $('review').hidden=false;
+  $('summary').textContent='新增 '+p.Added+'　替换 '+p.Changed+'　保留 '+p.Kept+'　跳过 '+p.Skipped;
+  $('changes').textContent=[...added,...p.Conflicts.map(v=>(overwrite?'替换　':'保留本机　')+v),...p.Warnings].join('\n')||'手势相同，无需合并。';
+  $('overwrite').disabled=!p.Conflicts.length;
+  $('applyImport').disabled=!(p.Added+p.Changed)
+ }catch(e){if(id===rev){$('summary').textContent='';$('importError').textContent=e.message}}
+}
+$('overwrite').onchange=review;
+$('file').onchange=$('full').onchange=async e=>{
+ const f=e.target.files[0],full=e.target.id==='full';e.target.value='';if(!f)return;
+ clearReview();const id=rev;
+ try{
+  if(f.size>131072)throw Error('请选择 128 KB 以内的划迹文件');
+  const doc=JSON.parse(await f.text());
+  if(id!==rev)return;
+  if(!doc||!Array.isArray(doc.Rules))throw Error('请选择划迹导出的 JSON 文件');
+  if(full){
+   if(!doc.Button||doc.Platform)throw Error('此处需要完整备份。迁移手势请使用「导入手势」。');
+   if(confirm('确定使用这份可信备份替换本机全部手势和偏好吗？')){await save(doc);$('more').close();toast('已恢复完整备份')}
+   return
+  }
+  const current=await api('config');if(id!==rev)return;
+  c=base=current;render();data=doc;await review()
+ }catch(e){if(id===rev)$('importError').textContent=e instanceof SyntaxError?'无法读取 JSON 文件':e.message}
+};
+async function updateSettings(url,body,message){
+ try{
+  c=await api(url,body);clearReview();$('scope').value='';$('search').value='';render();$('more').close();toast(message)
+ }catch(e){$('importError').textContent=e.message}
+}
+$('applyImport').onclick=()=>{
+ if(!base||!data||$('applyImport').disabled)return;
+ $('applyImport').disabled=true;updateSettings('import',{Data:data,Base:base,Overwrite:$('overwrite').checked},'已合并手势，可在「备份与重置」中撤销')
+};
+$('undo').onclick=()=>{if(confirm('恢复上一次导入前的全部设置？此后做的更改也会被撤销。'))updateSettings('undo-import',null,'已恢复导入前的设置')};
+$('reset').onclick=()=>{if(confirm('恢复默认并替换全部规则和设置？'))updateSettings('reset',null,'已恢复默认设置')};
+$('quit').onclick=async()=>{
+ try{await api('quit');offline('已请求退出划迹')}
+ catch(e){offline('未能确认退出，请用托盘菜单退出')}
+};
 let pts=null,pad=$('pad');
 function point(e){let b=pad.getBoundingClientRect();return {X:Math.round(e.clientX-b.left),Y:Math.round(e.clientY-b.top)}}
 $('clear').onclick=()=>{seq++;pts=null;$('ink').setAttribute('points','');$('guide').style.display='';$('match').textContent='按住左键试画';$('note').textContent='试试先向下，再向右。练习不会发送快捷键。';$('use').hidden=true};
@@ -185,7 +350,8 @@ pad.onpointerup=async e=>{if(!pts)return;let arr=pts,s=seq;pts=null;arr.push(poi
  $('note').textContent=drawn?'仅预览全局规则  ':'起划距离为 '+c.Threshold+' px';$('use').hidden=!drawn||drawn.length>10;$('use').textContent=r.name?'编辑手势':'添加手势'
 };
 $('use').onclick=()=>edit(c.Rules.findIndex(r=>r.Path===drawn&&!r.App),drawn);
-let timer;function offline(t){clearInterval(timer);$('status').textContent='已断开';$('warning').hidden=false;$('warn').textContent=t+'。请重新打开划迹。';document.querySelector('main').inert=true}
-(async()=>{try{c=await api('config');await refresh();setupKnown();render();let sample=mac?'Google Chrome, AutoCAD':'chrome.exe, acad.exe';$('ignoreHint').textContent='多个进程名用逗号分隔，如 '+sample;$('appHint').textContent='填写进程名，如 '+sample.split(',')[0]+'。同名应用的专用规则优先。';timer=setInterval(()=>refresh().catch(()=>offline('未连接到划迹')),1800)}catch(e){offline(e.message)}})()
+let timer;function offline(t){closed=true;clearInterval(timer);$('pause').disabled=$('quit').disabled=true;$('permit').hidden=true;
+for(let d of document.querySelectorAll('dialog[open]'))d.close();$('status').textContent='已断开';$('warning').hidden=false;$('warn').textContent=t+'。请重新打开划迹。';document.querySelector('main').inert=true}
+(async()=>{try{c=await api('config');await refresh();setupKnown();render();let sample=mac?'Google Chrome, AutoCAD':'chrome.exe, acad.exe';$('ignoreHint').textContent='多个进程名用逗号分隔，如 '+sample+'。'+(mac?'如果应用名带年份，请补全年份。':'选择文件仅读取名称，不会上传。');$('appHint').textContent='填写进程名，如 '+sample.split(',')[0]+'。同名应用的专用规则优先。';timer=setInterval(()=>refresh().catch(()=>offline('未连接到划迹')),1800)}catch(e){offline(e.message)}})()
 </script></html>
 

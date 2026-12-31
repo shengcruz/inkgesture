@@ -6,6 +6,9 @@ from hashlib import sha256
 from struct import unpack_from
 import plistlib
 import zipfile
+import argparse
+import os
+from build import DOCUMENTS, MAC_ZIP, SRC_ZIP, VERSION, WIN_EXE, WIN_ZIP, root, source_files
 
 def check_macho(m, info, resources):
     pos = 32
@@ -37,23 +40,44 @@ def check_macho(m, info, resources):
         assert sha256(page).digest()==cd[hpos+32*j:hpos+32*j+32], ('page',j)
     return n
 
-out = Path(__file__).resolve().parent/'dist'
-for line in (out/'SHA256.txt').read_text().splitlines():
-    digest, name = line.split()
-    assert sha256((out/name).read_bytes()).hexdigest()==digest
-pe = (out/'InkGesture.exe').read_bytes()
-head = unpack_from('<I',pe,60)[0]
-assert pe[head:head+6] == b'PE\0\0\x64\x86' and unpack_from('<H',pe,head+24+68)[0]==2
-print('Windows x64 GUI OK')
-with zipfile.ZipFile(out/'InkGesture-macOS-Universal.zip') as z:
-    assert z.testzip() is None
+def check_archive(z, expected):
+    assert sorted(z.namelist()) == sorted(expected), ('unexpected ZIP contents', z.filename, z.namelist())
+    assert z.testzip() is None, ('corrupt ZIP', z.filename)
+    for doc in DOCUMENTS:
+        assert z.read(doc) == (root/doc).read_bytes(), ('document mismatch', z.filename, doc)
+
+def check_windows(out):
+    pe = (out/WIN_EXE).read_bytes()
+    head = unpack_from('<I',pe,60)[0]
+    assert pe[:2] == b'MZ' and pe[head:head+6] == b'PE\0\0\x64\x86', 'expected AMD64 PE'
+    assert unpack_from('<H',pe,head+24+68)[0] == 2, 'expected Windows GUI application'
+    if os.name == 'nt':
+        start = pe.find('VS_VERSION_INFO\0'.encode('utf-16-le'))
+        assert start >= 0, 'missing Windows version resource'
+        ver = (*map(int,VERSION.split('.')), 0)
+        hi, lo = ver[0]<<16 | ver[1], ver[2]<<16 | ver[3]
+        fixed = pe.find(bytes.fromhex('bd04effe'), start, start+64)
+        assert fixed >= 0 and unpack_from('<4I',pe,fixed+8) == (hi,lo,hi,lo), 'Windows version mismatch'
+    with zipfile.ZipFile(out/WIN_ZIP) as z:
+        check_archive(z, [WIN_EXE,*DOCUMENTS])
+        assert z.read(WIN_EXE) == pe, 'Windows ZIP contains a different executable'
+    print(f'{WIN_ZIP}: x64 GUI, matching executable, README and licenses OK')
+
+def check_mac(z):
     base = 'InkGesture.app/Contents/'
+    check_archive(z,[base+path for path in ('Info.plist','Resources/InkGesture.icns',
+                   'MacOS/InkGesture','_CodeSignature/CodeResources')]+list(DOCUMENTS))
     info = z.read(base+'Info.plist')
-    exe = base+'MacOS/'+plistlib.loads(info)['CFBundleExecutable']
+    meta = plistlib.loads(info)
+    assert meta['CFBundleShortVersionString'] == VERSION, 'macOS version mismatch'
+    assert meta['CFBundleIdentifier'] == 'local.inkgesture.desktop'
+    exe = base+'MacOS/'+meta['CFBundleExecutable']
     assert z.getinfo(exe).external_attr>>16==0o100755
     rules = z.read(base+'_CodeSignature/CodeResources')
-    for name,meta in plistlib.loads(rules)['files2'].items():
-        assert sha256(z.read(base+name)).digest()==meta['hash2']
+    resources = plistlib.loads(rules)['files2']
+    assert 'Resources/InkGesture.icns' in resources, 'unsigned application icon'
+    for name,record in resources.items():
+        assert sha256(z.read(base+name)).digest()==record['hash2']
     fat = z.read(exe)
     assert fat[:8]==bytes.fromhex('cafebabe00000002')
     for i,cpu in enumerate([0x1000007,0x100000c]):
@@ -62,9 +86,40 @@ with zipfile.ZipFile(out/'InkGesture-macOS-Universal.zip') as z:
         m = fat[offset:offset+size]
         assert unpack_from('<II',m)==(0xfeedfacf,cpu)
         print(['Intel','Apple Silicon'][i],check_macho(m,info,rules),'page hashes and 3 special slots OK')
-with zipfile.ZipFile(out/'InkGesture-source.zip') as z:
-    assert z.testzip() is None
-    for name in z.namelist():
-        assert z.read(name)==(out.parent/name).read_bytes(), name
-print('Source and checksums OK')
+    print(f'{MAC_ZIP}: version {VERSION}, executable mode, resources, ad hoc signatures and licenses OK')
+
+def verify():
+    if not __debug__:
+        raise RuntimeError('Verification requires Python assertions. Disable -O and PYTHONOPTIMIZE.')
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--directory', type=Path, default=root/'dist')
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--mac-only',action='store_true')
+    mode.add_argument('--windows-only',action='store_true')
+    args=parser.parse_args()
+    out=args.directory.resolve()
+    expected=[SRC_ZIP]
+    if not args.mac_only:
+        expected.extend([WIN_EXE,WIN_ZIP])
+    if not args.windows_only:
+        expected.append(MAC_ZIP)
+    entries=[line.split() for line in (out/'SHA256.txt').read_text(encoding='ascii').splitlines()]
+    assert sorted(name for digest,name in entries)==sorted(expected),'unexpected SHA256.txt entries'
+    for digest,name in entries:
+        assert sha256((out/name).read_bytes()).hexdigest()==digest, ('checksum mismatch',name)
+    if not args.mac_only:
+        check_windows(out)
+    if not args.windows_only:
+        with zipfile.ZipFile(out/MAC_ZIP) as z:
+            check_mac(z)
+    with zipfile.ZipFile(out/SRC_ZIP) as z:
+        files = {f.relative_to(root).as_posix(): f for f in source_files()}
+        check_archive(z,files)
+        for name,path in files.items():
+            assert z.read(name)==path.read_bytes(), ('source mismatch',name)
+    print(f'{SRC_ZIP}: {len(files)} source and license files OK')
+    print(f'InkGesture {VERSION}: all {len(entries)} SHA-256 checksums OK')
+
+if __name__=='__main__':
+    verify()
 

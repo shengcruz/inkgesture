@@ -61,6 +61,9 @@ func TestNativeSmoke(t *testing.T) {
 	defer runtime.UnlockOSThread()
 	c := defaults()
 	c.Enabled = false
+	oldPaused, oldExit := paused.Load(), exiting.Load()
+	defer paused.Store(oldPaused)
+	defer exiting.Store(oldExit)
 	cfg.Store(&c)
 	blocked.Store(true)
 	defer blocked.Store(false)
@@ -68,8 +71,8 @@ func TestNativeSmoke(t *testing.T) {
 	t.Log("WGestures detected", otherRunning())
 	go func() {
 		for i := 0; i < 60; i++ {
-			if ready.Load() {
-				shutdown()
+			if emergencyReady.Load() || notice.Load() != nil || i == 59 {
+				u("PostMessageW", overlay, 0x10, 0, 0)
 				return
 			}
 			time.Sleep(50 * time.Millisecond)
@@ -77,7 +80,7 @@ func TestNativeSmoke(t *testing.T) {
 	}()
 	native()
 	if ready.Load() || overlay == 0 || data.Icon == 0 || notice.Load() != nil {
-		t.Fatal("hook or tray failed", notice.Load())
+		t.Fatal("tray or emergency key failed", notice.Load())
 	}
 }
 

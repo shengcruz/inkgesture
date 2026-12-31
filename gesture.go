@@ -196,7 +196,17 @@ type stroke struct {
 
 var pen stroke
 
-func active() bool { return ready.Load() && !blocked.Load() && !paused.Load() && cfg.Load().Enabled }
+func active() bool {
+	if !ready.Load() || paused.Load() || blocked.Load() {
+		return false
+	}
+	if platform == 0 {
+		if beat := pulse.Load(); beat > 0 && time.Now().UnixMilli()-beat > 3000 {
+			return false
+		}
+	}
+	return true
+}
 func begin(button string, p Point, app string, bypass bool) bool {
 	c := cfg.Load()
 	if !active() || bypass || button != c.Button || c.ignore(app) {

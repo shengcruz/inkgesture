@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"golang.org/x/sys/windows"
 	"path/filepath"
 	"runtime"
@@ -104,8 +105,12 @@ var transmit = func(in []input) {
 		latest.Store("上次快捷键尚未完成，普通右键仍可使用")
 		return
 	}
+	generation := sessionGeneration.Load()
 	go func() {
 		defer func() { <-sending }()
+		if !active() || exiting.Load() || generation != sessionGeneration.Load() {
+			return
+		}
 		n, _, _ := inject.Call(uintptr(len(in)), uintptr(unsafe.Pointer(&in[0])), unsafe.Sizeof(in[0]))
 		if int(n) != len(in) {
 			latest.Store("系统未接受输入，请检查窗口权限")
@@ -162,7 +167,7 @@ type mouseInfo struct {
 
 func pressed(k uintptr) bool { v, _, _ := downkey.Call(k); return v&0x8000 != 0 }
 func hook(code int32, msg uintptr, info *mouseInfo) uintptr {
-	if code == 0 && info.Flags&2 == 0 && handleMouse(msg, Point{int(info.Pt.X), int(info.Pt.Y)}) {
+	if code == 0 && active() && !exiting.Load() && info.Flags&2 == 0 && handleMouse(msg, Point{int(info.Pt.X), int(info.Pt.Y)}) {
 		return 1
 	}
 	v, _, _ := next.Call(0, uintptr(code), msg, uintptr(unsafe.Pointer(info)))
@@ -406,10 +411,23 @@ func sampleTrigger() {
 		fallback = true
 	}
 }
-func mouseThread(instance uintptr, tid chan<- uintptr, done chan<- struct{}) {
+func clearMouseSession() {
+	stopSampling()
+	pen = stroke{}
+	target = 0
+	receiver = clickReceiver{}
+	fallback, wasHeld, clearInterruptedTrail = false, false, false
+	interruptedButton = ""
+	physicalStart = time.Time{}
+	lastMotion = time.Time{}
+	nextFrame.Store(nil)
+	if overlay != 0 {
+		u("PostMessageW", overlay, clearTrailMessage, 0, 0)
+	}
+}
+func mouseThread(s *mouseSession) {
 	runtime.LockOSThread()
 	u("SetThreadDpiAwarenessContext", ^uintptr(3))
-	defer close(done)
 	var m struct {
 		hwnd uintptr
 		msg  uint32
@@ -417,25 +435,56 @@ func mouseThread(instance uintptr, tid chan<- uintptr, done chan<- struct{}) {
 		rest [32]byte
 	}
 	u("PeekMessageW", uintptr(unsafe.Pointer(&m)), 0, 0, 0, 0)
+	s.thread.Store(windows.GetCurrentThreadId())
+	if s.cancelled.Load() || exiting.Load() {
+		s.started <- errors.New("开启已取消")
+		return
+	}
+	defer clearMouseSession()
 	cb := syscall.NewCallback(hook)
-	h := u("SetWindowsHookExW", 14, cb, instance, 0)
-	tid <- uintptr(windows.GetCurrentThreadId())
+	h := u("SetWindowsHookExW", 14, cb, canvasInstance, 0)
 	if h == 0 {
-		notice.Store("系统未允许鼠标监听，请退出后重试")
+		s.started <- errors.New("系统未允许鼠标监听，请退出后重试")
 		return
 	}
 	defer func() { u("UnhookWindowsHookEx", h) }()
 	poll := u("SetTimer", 0, 0, 15, 0)
+	if poll == 0 {
+		s.started <- errors.New("未能创建鼠标定时器")
+		return
+	}
 	defer u("KillTimer", 0, poll)
 	watch := u("SetTimer", 0, 0, 400, 0)
+	if watch == 0 {
+		s.started <- errors.New("未能创建状态定时器")
+		return
+	}
 	defer u("KillTimer", 0, watch)
+	// Do not adopt a button that was already held when enabling.
+	wasHeld = pressed(2) || pressed(4)
 	var last xy
 	var lastEvents uint64
 	var misses int
 	var lastRetry time.Time
+	pulse.Store(time.Now().UnixMilli())
 	ready.Store(true)
+	s.started <- nil
 	defer ready.Store(false)
-	for int32(u("GetMessageW", uintptr(unsafe.Pointer(&m)), 0, 0, 0)) > 0 {
+	for !s.cancelled.Load() && !exiting.Load() && int32(u("GetMessageW", uintptr(unsafe.Pointer(&m)), 0, 0, 0)) > 0 {
+		if s.cancelled.Load() || exiting.Load() {
+			break
+		}
+		if !active() {
+			if paused.Load() {
+				// During the startup handshake the hook is installed but inactive.
+				continue
+			}
+			// A stale heartbeat or a conflicting application cannot restart
+			// an old drag. The next session needs an explicit enable action.
+			paused.Store(true)
+			latest.Store("鼠标监听已停止，请重新开启手势")
+			return
+		}
 		if m.msg == 0x113 && m.hwnd == 0 && m.w == poll && poll != 0 {
 			sampleTrigger()
 			continue
@@ -453,9 +502,9 @@ func mouseThread(instance uintptr, tid chan<- uintptr, done chan<- struct{}) {
 				last = pos
 				lastEvents = now
 			}
-			if pen.c == nil && misses >= 2 && time.Since(lastRetry) > 5*time.Second {
+			if active() && !s.cancelled.Load() && pen.c == nil && misses >= 2 && time.Since(lastRetry) > 5*time.Second {
 				lastRetry = time.Now()
-				if renewed := u("SetWindowsHookExW", 14, cb, instance, 0); renewed != 0 {
+				if renewed := u("SetWindowsHookExW", 14, cb, canvasInstance, 0); renewed != 0 {
 					u("UnhookWindowsHookEx", h)
 					h = renewed
 					stopSampling()
@@ -479,11 +528,16 @@ func mouseThread(instance uintptr, tid chan<- uintptr, done chan<- struct{}) {
 func popup(hwnd uintptr) {
 	m := u("CreatePopupMenu")
 	defer u("DestroyMenu", m)
-	label := "暂停手势"
-	if paused.Load() {
-		label = "恢复手势"
+	turnOn := paused.Load() || !ready.Load()
+	label := "关闭手势"
+	if turnOn {
+		label = "开启手势"
 	}
-	for i, s := range []string{"打开划迹设置", label, "测试轨迹", "退出划迹"} {
+	exitLabel := "退出划迹"
+	if emergencyReady.Load() {
+		exitLabel += "\tCtrl+Alt+F10"
+	}
+	for i, s := range []string{"打开划迹设置", label, "测试轨迹", exitLabel} {
 		u("AppendMenuW", m, 0, uintptr(i+1), uintptr(unsafe.Pointer(wide(s))))
 	}
 	var pt xy
@@ -493,16 +547,22 @@ func popup(hwnd uintptr) {
 	case 1:
 		go view()
 	case 2:
-		paused.Store(!paused.Load())
+		if err := setGestures(turnOn); err != nil {
+			latest.Store(err.Error())
+			go view()
+		}
 	case 3:
 		demoTrail()
 	case 4:
-		u("PostQuitMessage", 0)
+		shutdown()
 	}
 	u("PostMessageW", hwnd, 0, 0, 0)
 }
 func proc(hwnd, msg, w, l uintptr) uintptr {
 	switch msg {
+	case clearTrailMessage:
+		hideTrail()
+		return 0
 	case demoMessage:
 		demoTrail()
 		return 0
@@ -527,13 +587,19 @@ func proc(hwnd, msg, w, l uintptr) uintptr {
 		}
 		return 0
 	case 0x10:
+		paused.Store(true)
+		ready.Store(false)
+		exiting.Store(true)
 		u("PostQuitMessage", 0)
 		return 0
 	}
 	return u("DefWindowProcW", hwnd, msg, w, l)
 }
-func shutdown() { u("PostMessageW", overlay, 0x10, 0, 0) }
 func native() {
+	paused.Store(true)
+	ready.Store(false)
+	emergencyReady.Store(false)
+	exiting.Store(false)
 	u("SetProcessDpiAwarenessContext", ^uintptr(3))
 	u("SetThreadDpiAwarenessContext", ^uintptr(3))
 	var module windows.Handle
@@ -565,18 +631,12 @@ func native() {
 	copy(data.Tip[:], windows.StringToUTF16("划迹 · InkGesture  |  单击打开设置"))
 	shell.Call(0, uintptr(unsafe.Pointer(&data)))
 	defer shell.Call(2, uintptr(unsafe.Pointer(&data)))
-	tid := make(chan uintptr)
-	done := make(chan struct{})
-	go mouseThread(c.Instance, tid, done)
-	thread := <-tid
+	stopKey := startEmergencyKey()
+	defer stopKey()
 	defer func() {
-		select {
-		case <-done:
-			return
-		default:
-		}
-		u("PostThreadMessageW", thread, 0x12, 0, 0)
-		<-done
+		exiting.Store(true)
+		_ = winGestures.set(false)
+		hideTrail()
 	}()
 	var m [64]byte
 	for int32(u("GetMessageW", uintptr(unsafe.Pointer(&m[0])), 0, 0, 0)) > 0 {

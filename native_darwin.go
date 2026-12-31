@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 	"golang.org/x/sys/unix"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"structs"
+	"sync"
 )
 
 const platform = 1
@@ -139,12 +141,19 @@ func current() (string, id) {
 	if name == 0 {
 		return "", 0
 	}
-	return objc.Send[string](name, sel("UTF8String")), msg(app, "processIdentifier")
+	exe := objc.Send[string](name, sel("UTF8String"))
+	if exe == "Electron" {
+		bundle := msg(msg(app, "bundleURL"), "lastPathComponent")
+		if bundle != 0 {
+			exe = strings.TrimSuffix(objc.Send[string](bundle, sel("UTF8String")), ".app")
+		}
+	}
+	return exe, msg(app, "processIdentifier")
 }
 func onMouse(_ uintptr, kind uint32, event, _ uintptr) uintptr {
 	if kind >= 0xfffffffe {
 		cancel()
-		enable(tap, true)
+		enable(tap, !paused.Load())
 		return event
 	}
 	if field(event, 42) == marker {
@@ -255,25 +264,44 @@ func paint(pts []Point, text string) {
 	msg(transaction, "commit")
 	msg(window, "orderFrontRegardless")
 }
+
+var tapMu sync.Mutex
+var tapHandler id
+
+func setGestures(on bool) error {
+	tapMu.Lock()
+	defer tapMu.Unlock()
+	if on && (blocked.Load() || !ready.Load()) {
+		return errors.New("请检查辅助功能权限和其他手势软件")
+	}
+	paused.Store(!on)
+	if ready.Load() {
+		msg(tapHandler, "performSelectorOnMainThread:withObject:waitUntilDone:", sel("updateInk:"), id(0), false)
+	}
+	return nil
+}
 func statusBar() {
 	c, err := objc.RegisterClass("InkGestureMenuHandler", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
 		{Cmd: sel("showInk:"), Fn: func(_ id, _ objc.SEL, sender id) { go view() }},
-		{Cmd: sel("pauseInk:"), Fn: func(_ id, _ objc.SEL, sender id) {
-			p := !paused.Load()
-			paused.Store(p)
-
+		{Cmd: sel("startInk:"), Fn: func(_ id, _ objc.SEL, _ id) {
+			if setGestures(true) != nil {
+				go view()
+			}
 		}},
+		{Cmd: sel("stopInk:"), Fn: func(_ id, _ objc.SEL, _ id) { _ = setGestures(false) }},
+		{Cmd: sel("updateInk:"), Fn: func(_ id, _ objc.SEL, _ id) { cancel(); enable(tap, !paused.Load() && !blocked.Load()) }},
 		{Cmd: sel("quitInk:"), Fn: func(_ id, _ objc.SEL, _ id) { os.Exit(0) }},
 	})
 	if err != nil {
 		panic(err)
 	}
 	handler := msg(id(c), "new")
+	tapHandler = handler
 	item := msg(msg(cls("NSStatusBar"), "systemStatusBar"), "statusItemWithLength:", -1.0)
 	msg(item, "retain")
 	msg(msg(item, "button"), "setTitle:", ns("划迹"))
 	menu := msg(cls("NSMenu"), "new")
-	for _, pair := range [][2]string{{"打开设置", "showInk:"}, {"暂停 / 恢复手势", "pauseInk:"}, {"退出划迹", "quitInk:"}} {
+	for _, pair := range [][2]string{{"打开设置", "showInk:"}, {"开启手势", "startInk:"}, {"关闭手势", "stopInk:"}, {"退出划迹", "quitInk:"}} {
 		x := msg(menu, "addItemWithTitle:action:keyEquivalent:", ns(pair[0]), sel(pair[1]), ns(""))
 		msg(x, "setTarget:", handler)
 	}
@@ -310,7 +338,7 @@ func native() {
 		}
 		source := makeSource(0, tap, 0)
 		addSource(mainLoop(), source, *modes)
-		enable(tap, true)
+		enable(tap, false)
 		ready.Store(true)
 	}
 	msg(app, "run")

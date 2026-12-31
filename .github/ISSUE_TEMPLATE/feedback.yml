@@ -1,0 +1,48 @@
+name: 划迹使用反馈
+description: 报告手势、安装、权限或鼠标点击问题，或提出使用建议
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这里的内容会公开显示。请勿粘贴完整设置页地址、会话令牌或个人文件。截图请遮住私人信息。
+        如果鼠标已经异常，请先退出划迹再填写，无需重新触发故障。
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 操作系统
+      options:
+        - Windows 10
+        - Windows 11
+        - macOS（Apple 芯片）
+        - macOS（Intel）
+        - 其他或不确定
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 划迹版本
+      description: 可填写下载包的文件名
+      placeholder: 例如 1.2.0
+  - type: textarea
+    id: what
+    attributes:
+      label: 你希望完成什么，实际发生了什么？
+      description: 如遇异常，请说明使用的应用、操作顺序和出现频率。提出建议时直接描述需求即可。
+      placeholder: 例如在浏览器中按住右键向左下划，松开后预期最小化，但弹出了菜单。
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 鼠标或触控板
+      description: 如方便，可补充鼠标型号、触发键、其他手势工具和是否使用远程桌面。
+  - type: dropdown
+    id: after_exit
+    attributes:
+      label: 如果遇到故障，退出划迹后恢复了吗？
+      options:
+        - 没有测试或不适用
+        - 已恢复
+        - 依然异常
+        - 无法退出
